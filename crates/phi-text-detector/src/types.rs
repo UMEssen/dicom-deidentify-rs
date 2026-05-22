@@ -8,6 +8,34 @@ pub struct TextBox {
     pub confidence: f32,
 }
 
+impl TextBox {
+    /// Axis-aligned bounding box `(x0, y0, x1, y1)` clamped to `[0, width] x [0, height]`.
+    pub fn aabb(&self, width: u32, height: u32) -> (u32, u32, u32, u32) {
+        let xs = self.points.iter().map(|p| p.0);
+        let ys = self.points.iter().map(|p| p.1);
+        let x0 = xs.clone().fold(f32::INFINITY, f32::min).max(0.0);
+        let y0 = ys.clone().fold(f32::INFINITY, f32::min).max(0.0);
+        let x1 = self
+            .points
+            .iter()
+            .map(|p| p.0)
+            .fold(f32::NEG_INFINITY, f32::max)
+            .min(width as f32);
+        let y1 = self
+            .points
+            .iter()
+            .map(|p| p.1)
+            .fold(f32::NEG_INFINITY, f32::max)
+            .min(height as f32);
+        (
+            x0.floor() as u32,
+            y0.floor() as u32,
+            x1.ceil().max(x0 + 1.0) as u32,
+            y1.ceil().max(y0 + 1.0) as u32,
+        )
+    }
+}
+
 /// The outcome of running the text detector on a single image.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct DetectionResult {
