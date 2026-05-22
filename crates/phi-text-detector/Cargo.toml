@@ -1,0 +1,41 @@
+[package]
+name = "phi-text-detector"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Burned-in text / PHI screening for DICOM images using a PaddleOCR DB text detector via ONNX Runtime"
+license = "MIT"
+repository = "https://github.com/UMEssen/dicom-deidentify-rs"
+
+[features]
+default = ["cli", "dicom"]
+# The `phi-screen` command-line tool.
+cli = ["dep:clap"]
+# DICOM rendering + metadata screening (pulls in dicom-rs). Without it, only the
+# image-based detector is available.
+dicom = [
+    "dep:dicom-object",
+    "dep:dicom-pixeldata",
+    "dep:dicom-dictionary-std",
+    "dicom-pixeldata/image",
+]
+
+[[bin]]
+name = "phi-screen"
+required-features = ["cli"]
+
+[dependencies]
+anyhow = "1"
+thiserror = "2"
+image = "0.25"
+ort = "=2.0.0-rc.12"
+tracing = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+clap = { version = "4", features = ["derive"], optional = true }
+dicom-object = { version = "0.9", optional = true }
+dicom-pixeldata = { version = "0.9", optional = true }
+dicom-dictionary-std = { version = "0.9", optional = true }
+
+[dev-dependencies]
+ab_glyph = "0.2"
