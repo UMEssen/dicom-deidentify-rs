@@ -1,0 +1,21 @@
+[package]
+name = "dicom-deidentify"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "Configurable DICOM de-identification per DICOM PS3.15 / Supplement 142 (Rust port of de.stereotypez.Deidentify)"
+license = "MIT"
+repository = "https://github.com/UMEssen/DicomDeidentify"
+
+[dependencies]
+dicom-object = "0.9"
+dicom-core = "0.9"
+dicom-dictionary-std = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+sha2 = "0.10"
+thiserror = "2"
+
+[dev-dependencies]
+dicom-dictionary-std = "0.9"

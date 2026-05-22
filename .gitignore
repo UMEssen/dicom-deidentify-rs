@@ -1,0 +1,8 @@
+# Rust build artifacts
+/target
+
+# Backups from rustfmt
+**/*.rs.bk
+
+# macOS
+.DS_Store
