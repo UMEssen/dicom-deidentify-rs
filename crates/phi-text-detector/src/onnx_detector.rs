@@ -86,7 +86,11 @@ impl OnnxTextDetector {
         // that need small text detected (e.g. the redaction pipeline) upscale beforehand.
         let limit = self.config.limit_side_len as f32;
         let max_side = orig_w.max(orig_h).max(1) as f32;
-        let ratio = if max_side > limit { limit / max_side } else { 1.0 };
+        let ratio = if max_side > limit {
+            limit / max_side
+        } else {
+            1.0
+        };
         let round32 = |v: u32| (((v as f32 * ratio / 32.0).round() as u32).max(1) * 32).max(32);
         let resized_w = round32(orig_w);
         let resized_h = round32(orig_h);
