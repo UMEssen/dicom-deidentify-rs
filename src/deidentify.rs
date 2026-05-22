@@ -96,7 +96,9 @@ impl Deidentify {
             }),
             // Re-base every time so the reference time maps to noon.
             time_shift: Arc::new(|reference, t| {
-                noon().overflowing_add_signed(t.signed_duration_since(reference)).0
+                noon()
+                    .overflowing_add_signed(t.signed_duration_since(reference))
+                    .0
             }),
         }
     }
@@ -125,7 +127,11 @@ impl Deidentify {
     }
 
     /// Configure dummy replacement values: a default plus per-tag overrides.
-    pub fn with_dummies(mut self, default: impl Into<String>, lookup: HashMap<Tag, String>) -> Self {
+    pub fn with_dummies(
+        mut self,
+        default: impl Into<String>,
+        lookup: HashMap<Tag, String>,
+    ) -> Self {
         self.dummy_default = default.into();
         self.dummy_lookup = lookup;
         self
@@ -210,7 +216,12 @@ impl Deidentify {
 
     /// The recursive core. Tags are collected first so the dataset can be mutated freely
     /// during the loop.
-    fn walk(&mut self, obj: &mut InMemDicomObject, dsf: &DateShifter, tsf: &TimeShifter) -> Result<()> {
+    fn walk(
+        &mut self,
+        obj: &mut InMemDicomObject,
+        dsf: &DateShifter,
+        tsf: &TimeShifter,
+    ) -> Result<()> {
         let tags: Vec<Tag> = obj.tags().collect();
         for tag in tags {
             // 1. user-kept tags are untouched
@@ -423,7 +434,13 @@ fn read_str(obj: &InMemDicomObject, tag: Tag) -> Option<String> {
 }
 
 /// Apply the bound date/time shifter to a temporal attribute, in place.
-fn shift_temporal(obj: &mut InMemDicomObject, tag: Tag, vr: VR, dsf: &DateShifter, tsf: &TimeShifter) {
+fn shift_temporal(
+    obj: &mut InMemDicomObject,
+    tag: Tag,
+    vr: VR,
+    dsf: &DateShifter,
+    tsf: &TimeShifter,
+) {
     let Some(raw) = read_str(obj, tag) else {
         return;
     };
@@ -461,7 +478,11 @@ fn format_da(d: NaiveDate) -> String {
 
 /// Parse a DICOM TM value (`HH[MM[SS[.ffffff]]]`) leniently, padding missing components.
 fn parse_tm(s: &str) -> Option<NaiveTime> {
-    let mut digits: String = s.trim().chars().take_while(|c| c.is_ascii_digit()).collect();
+    let mut digits: String = s
+        .trim()
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
     if digits.len() < 2 {
         return None;
     }

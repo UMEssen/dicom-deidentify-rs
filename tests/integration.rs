@@ -21,7 +21,9 @@ fn str_of(obj: &InMemDicomObject, tag: Tag) -> Option<String> {
 }
 
 fn seq_len(obj: &InMemDicomObject, tag: Tag) -> Option<usize> {
-    obj.get(tag).and_then(|e| e.value().items()).map(|i| i.len())
+    obj.get(tag)
+        .and_then(|e| e.value().items())
+        .map(|i| i.len())
 }
 
 // (0008,1120) Referenced Patient Sequence — Basic Profile action X.
@@ -87,8 +89,7 @@ fn unmatched_sequence_is_recursed_and_nested_phi_scrubbed() {
         el(tags::PATIENT_NAME, VR::PN, "DEEP^SECRET"),
         el(tags::MODALITY, VR::CS, "CT"), // not PHI; should be preserved
     ]);
-    let middle_item =
-        InMemDicomObject::from_element_iter([seq(REF_SERIES_SEQ, vec![deep_item])]);
+    let middle_item = InMemDicomObject::from_element_iter([seq(REF_SERIES_SEQ, vec![deep_item])]);
     let mut obj = InMemDicomObject::from_element_iter([seq(REF_SERIES_SEQ, vec![middle_item])]);
 
     Deidentify::new().deidentify(&mut obj).unwrap();
@@ -99,7 +100,10 @@ fn unmatched_sequence_is_recursed_and_nested_phi_scrubbed() {
     let deep = &middle.get(REF_SERIES_SEQ).unwrap().value().items().unwrap()[0];
 
     // nested PHI was scrubbed, non-PHI preserved
-    assert_ne!(str_of(deep, tags::PATIENT_NAME).as_deref(), Some("DEEP^SECRET"));
+    assert_ne!(
+        str_of(deep, tags::PATIENT_NAME).as_deref(),
+        Some("DEEP^SECRET")
+    );
     assert_eq!(str_of(deep, tags::MODALITY).as_deref(), Some("CT"));
 }
 
@@ -138,7 +142,10 @@ fn uid_action_remaps_consistently() {
     let new_instance = str_of(&obj, tags::SOP_INSTANCE_UID).unwrap();
     let new_ref = str_of(&obj, tags::REFERENCED_SOP_INSTANCE_UID).unwrap();
     assert_ne!(new_instance, original);
-    assert_eq!(new_instance, new_ref, "same source UID must map identically");
+    assert_eq!(
+        new_instance, new_ref,
+        "same source UID must map identically"
+    );
 }
 
 /// Date shifting via a special handler preserves intervals (the Scala test pattern).
@@ -157,9 +164,7 @@ fn date_shift_preserves_intervals() {
             };
             if vr == VR::DA {
                 if let Some(s) = obj.get(tag).and_then(|e| e.value().to_str().ok()) {
-                    if let Ok(d) =
-                        chrono::NaiveDate::parse_from_str(s.trim(), "%Y%m%d")
-                    {
+                    if let Ok(d) = chrono::NaiveDate::parse_from_str(s.trim(), "%Y%m%d") {
                         obj.put_str(tag, VR::DA, dsf(d).format("%Y%m%d").to_string());
                         return true;
                     }
@@ -170,9 +175,11 @@ fn date_shift_preserves_intervals() {
         .deidentify(&mut obj)
         .unwrap();
 
-    let birth =
-        chrono::NaiveDate::parse_from_str(&str_of(&obj, tags::PATIENT_BIRTH_DATE).unwrap(), "%Y%m%d")
-            .unwrap();
+    let birth = chrono::NaiveDate::parse_from_str(
+        &str_of(&obj, tags::PATIENT_BIRTH_DATE).unwrap(),
+        "%Y%m%d",
+    )
+    .unwrap();
     let study =
         chrono::NaiveDate::parse_from_str(&str_of(&obj, tags::STUDY_DATE).unwrap(), "%Y%m%d")
             .unwrap();
@@ -216,8 +223,14 @@ fn end_to_end_on_real_file() {
         .unwrap();
 
     // PatientName -> configured dummy; PatientID (Z) -> scrubbed; StudyDate (Z) -> scrubbed.
-    assert_eq!(str_of(&obj, tags::PATIENT_NAME).as_deref(), Some("JOHN^DOE"));
-    assert_ne!(str_of(&obj, tags::PATIENT_ID).as_deref(), Some(original_id.as_str()));
+    assert_eq!(
+        str_of(&obj, tags::PATIENT_NAME).as_deref(),
+        Some("JOHN^DOE")
+    );
+    assert_ne!(
+        str_of(&obj, tags::PATIENT_ID).as_deref(),
+        Some(original_id.as_str())
+    );
     assert_ne!(
         str_of(&obj, tags::STUDY_DATE).as_deref(),
         Some(original_study_date.as_str())
@@ -227,7 +240,12 @@ fn end_to_end_on_real_file() {
     let new_sop = str_of(&obj, tags::SOP_INSTANCE_UID).unwrap();
     assert_ne!(new_sop, original_sop);
     // ...and the file-meta group was reconciled to match the dataset.
-    assert_eq!(obj.meta().media_storage_sop_instance_uid.trim_end_matches('\0'), new_sop);
+    assert_eq!(
+        obj.meta()
+            .media_storage_sop_instance_uid
+            .trim_end_matches('\0'),
+        new_sop
+    );
 }
 
 /// Profile options override the basic profile where they speak (Retain UIDs keeps UIDs).
@@ -242,5 +260,8 @@ fn retain_uids_option_keeps_uids() {
         .deidentify(&mut obj)
         .unwrap();
 
-    assert_eq!(str_of(&obj, tags::SOP_INSTANCE_UID).as_deref(), Some(original));
+    assert_eq!(
+        str_of(&obj, tags::SOP_INSTANCE_UID).as_deref(),
+        Some(original)
+    );
 }
