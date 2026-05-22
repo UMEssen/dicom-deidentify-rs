@@ -211,6 +211,10 @@ impl Deidentify {
         if let Some(sop_class) = read_str(file, tags::SOP_CLASS_UID) {
             file.meta_mut().media_storage_sop_class_uid = sop_class;
         }
+        // Reconciling the UIDs can change their length, so the cached file-meta group
+        // length must be recomputed — otherwise the written meta section length is wrong
+        // and the data set is read back at the wrong offset.
+        file.meta_mut().update_information_group_length();
         Ok(())
     }
 

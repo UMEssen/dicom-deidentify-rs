@@ -4,7 +4,73 @@ A Rust port of the Scala `de.stereotypez.Deidentify` library. De-identifies DICO
 datasets per [DICOM PS3.15 / Supplement 142, Table E.1-1](http://dicom.nema.org/medical/dicom/current/output/html/part15.html#table_E.1-1),
 built on [`dicom-rs`](https://github.com/Enet4/dicom-rs).
 
-## Usage
+It ships both as a **library** and as a **command-line tool** (`dicom-deidentify`).
+
+## Command-line tool
+
+Install the binary (enabled by default via the `cli` feature):
+
+```bash
+cargo install --git https://github.com/UMEssen/dicom-deidentify-rs
+# or, from a checkout:
+cargo build --release   # produces target/release/dicom-deidentify
+```
+
+Usage:
+
+```
+dicom-deidentify [OPTIONS] [INPUT] [OUTPUT]
+
+Arguments:
+  [INPUT]   Input DICOM file, or - to read from stdin   [default: -]
+  [OUTPUT]  Output DICOM file, or - to write to stdout  [default: -]
+
+Options:
+  -i, --in-place          Overwrite the input file in place (file input only)
+  -k, --keep <TAG>        Keep a tag unchanged; keyword (PatientSex) or tag
+                          ((0010,0040) / 0010,0040 / 00100040). Repeatable.
+  -r, --retain <OPTION>   Enable a Supplement 142 retain/clean profile option
+                          on top of the basic profile. Repeatable.
+      --dummy <STR>       Replacement value for removed strings [default: removed]
+  -h, --help
+  -V, --version
+```
+
+### De-identify local files
+
+```bash
+# input file -> output file
+dicom-deidentify input.dcm clean.dcm
+
+# overwrite in place
+dicom-deidentify --in-place scan.dcm
+
+# keep some attributes, and retain long modified dates
+dicom-deidentify -k PatientSex -k PatientWeight -r long-modif-dates in.dcm out.dcm
+```
+
+### Pipe bytes through the tool
+
+Because it reads stdin and writes stdout, you can stream bytes straight from another
+process (the input may be a full DICOM file *with* the 128-byte preamble — it is
+auto-detected):
+
+```bash
+# de-identify a remote instance fetched with curl, without touching disk
+curl -s https://dicom.host/studies/1/instances/1/file | dicom-deidentify > clean.dcm
+
+# explicit stdin/stdout markers are also fine
+curl -s https://dicom.host/.../file | dicom-deidentify - - | storescu pacs 104 -
+
+# de-identify every file in a directory
+for f in *.dcm; do dicom-deidentify --in-place "$f"; done
+```
+
+`--retain` option values: `safe-private`, `uids`, `device-ident`, `inst-ident`,
+`patient-chars`, `long-full-dates`, `long-modif-dates`, `clean-desc`,
+`clean-struct-cont`, `clean-graph`.
+
+## Library usage
 
 ```rust
 use dicom_deidentify::{Deidentify, ProfileOption};
@@ -36,6 +102,13 @@ default) via a [`UidMapper`]. Reuse one `Deidentify` (or pass a shared mapper wi
 ```bash
 cargo build
 cargo test
+```
+
+The command-line tool is behind the default `cli` feature. To use the crate as a pure
+library (without the `clap` dependency), disable default features:
+
+```toml
+dicom-deidentify = { version = "0.1", default-features = false }
 ```
 
 The DICOM PS3.15 table is embedded from `resources/deidentify.json` (originally copied

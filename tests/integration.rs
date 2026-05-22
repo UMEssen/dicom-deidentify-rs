@@ -246,6 +246,22 @@ fn end_to_end_on_real_file() {
             .trim_end_matches('\0'),
         new_sop
     );
+
+    // The result must serialize to a valid DICOM file and read back unchanged. Remapping
+    // UIDs changes the meta group length, so this guards against a stale group length
+    // (which silently corrupts the dataset offset on write).
+    let mut buf = Vec::new();
+    obj.write_all(&mut buf).expect("write de-identified file");
+    let reread =
+        dicom_object::from_reader(std::io::Cursor::new(buf)).expect("output must be re-readable");
+    assert_eq!(
+        str_of(&reread, tags::PATIENT_NAME).as_deref(),
+        Some("JOHN^DOE")
+    );
+    assert_eq!(
+        reread.meta().transfer_syntax(),
+        obj.meta().transfer_syntax()
+    );
 }
 
 /// Profile options override the basic profile where they speak (Retain UIDs keeps UIDs).
