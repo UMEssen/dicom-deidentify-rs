@@ -61,6 +61,22 @@ struct Cli {
     #[cfg(feature = "text-detection")]
     #[arg(long, default_value = "models/ppocr_det.onnx")]
     detector_model: std::path::PathBuf,
+
+    /// Path to the PaddleOCR recognizer ONNX model (used by --detect-text redact).
+    #[cfg(feature = "text-detection")]
+    #[arg(long, default_value = "models/ppocr_rec.onnx")]
+    recognizer_model: std::path::PathBuf,
+
+    /// Path to the recognizer character dictionary (used by --detect-text redact).
+    #[cfg(feature = "text-detection")]
+    #[arg(long, default_value = "models/ppocr_keys_v1.txt")]
+    ocr_dict: std::path::PathBuf,
+
+    /// With --detect-text redact, black out every detected text region instead of only
+    /// those whose recognized text is classified sensitive.
+    #[cfg(feature = "text-detection")]
+    #[arg(long)]
+    redact_all_text: bool,
 }
 
 /// What to do when burned-in text is detected in the pixel data.
@@ -73,6 +89,9 @@ enum DetectTextMode {
     Warn,
     /// Detect and, if text is found, write no output for that image (exit code 3).
     Skip,
+    /// Detect, OCR, and black out text regions whose content is classified sensitive
+    /// (or all regions with --redact-all-text), then write the redacted output.
+    Redact,
 }
 
 /// The selectable profile options (the basic profile is always applied as the baseline).
@@ -134,15 +153,34 @@ fn run() -> Result<(), Box<dyn Error>> {
         open_file(&cli.input)?
     };
 
-    // --- optional burned-in text screening (on the original pixels) ---
-    // Run before de-identification so screening can read BurnedInAnnotation, and because
-    // de-identification never alters pixel data anyway.
+    // --- optional burned-in text handling (on the pixels) ---
+    // Runs before de-identification: de-identification never alters pixel data, and
+    // screening wants to read BurnedInAnnotation before it is scrubbed.
     #[cfg(feature = "text-detection")]
-    let text_flag: Option<(bool, String)> = if cli.detect_text != DetectTextMode::Off {
-        Some(screen_pixels(&obj, &cli.detector_model)?)
+    let label = if cli.input == "-" {
+        "<stdin>".to_string()
     } else {
-        None
+        cli.input.clone()
     };
+    #[cfg(feature = "text-detection")]
+    let mut text_flag: Option<(bool, String)> = None;
+    #[cfg(feature = "text-detection")]
+    match cli.detect_text {
+        DetectTextMode::Off => {}
+        DetectTextMode::Warn | DetectTextMode::Skip => {
+            text_flag = Some(screen_pixels(&obj, &cli.detector_model)?);
+        }
+        DetectTextMode::Redact => {
+            let n = redact_pixels(
+                &mut obj,
+                &cli.detector_model,
+                &cli.recognizer_model,
+                &cli.ocr_dict,
+                cli.redact_all_text,
+            )?;
+            eprintln!("dicom-deidentify: redacted {n} text region(s) in {label}");
+        }
+    }
 
     // --- configure ---
     let mut options = vec![ProfileOption::Basic];
@@ -166,11 +204,6 @@ fn run() -> Result<(), Box<dyn Error>> {
     #[cfg(feature = "text-detection")]
     if let Some((flagged, summary)) = &text_flag {
         if *flagged {
-            let label = if cli.input == "-" {
-                "<stdin>"
-            } else {
-                &cli.input
-            };
             match cli.detect_text {
                 DetectTextMode::Warn => {
                     eprintln!(
@@ -183,7 +216,7 @@ fn run() -> Result<(), Box<dyn Error>> {
                     );
                     std::process::exit(3);
                 }
-                DetectTextMode::Off => {}
+                DetectTextMode::Off | DetectTextMode::Redact => {}
             }
         }
     }
@@ -232,6 +265,25 @@ fn screen_pixels(
     let decision = decide(&ScreeningConfig::default(), &meta, Some(&detection));
     let summary = format!("{:?}, {} box(es)", decision, detection.boxes.len());
     Ok((decision != PhiScreeningDecision::Safe, summary))
+}
+
+/// Detect, OCR and black out sensitive (or all) text regions in the pixel data.
+/// Returns the number of redacted regions.
+#[cfg(feature = "text-detection")]
+fn redact_pixels(
+    obj: &mut dicom_object::FileDicomObject<dicom_object::InMemDicomObject>,
+    detector_model: &std::path::Path,
+    recognizer_model: &std::path::Path,
+    dict: &std::path::Path,
+    redact_all: bool,
+) -> Result<usize, Box<dyn Error>> {
+    use phi_text_detector::RedactionPipeline;
+    let pipeline = RedactionPipeline::new(detector_model, recognizer_model, dict)
+        .map_err(|e| -> Box<dyn Error> { e.to_string().into() })?;
+    let report = pipeline
+        .redact_dicom(obj, redact_all)
+        .map_err(|e| -> Box<dyn Error> { e.to_string().into() })?;
+    Ok(report.redacted)
 }
 
 /// Parse a tag from a DICOM keyword (`PatientName`) or a hex form: `(gggg,eeee)`,

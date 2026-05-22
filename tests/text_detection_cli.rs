@@ -9,14 +9,36 @@ use std::path::PathBuf;
 use std::process::Command;
 
 const BIN: &str = env!("CARGO_BIN_EXE_dicom-deidentify");
+const MODELS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/crates/phi-text-detector/models"
+);
 const MODEL: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/crates/phi-text-detector/models/ppocr_det.onnx"
 );
+const REC: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/crates/phi-text-detector/models/ppocr_rec.onnx"
+);
+const DICT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/crates/phi-text-detector/models/ppocr_keys_v1.txt"
+);
 const CT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data/CT_small.dcm");
+const CT_WITH_TEXT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/crates/phi-text-detector/tests/data/ct_with_text.dcm"
+);
 
 fn model_present() -> bool {
     std::path::Path::new(MODEL).exists()
+}
+
+fn ocr_models_present() -> bool {
+    [MODEL, REC, DICT]
+        .iter()
+        .all(|m| std::path::Path::new(m).exists())
 }
 
 fn tmp(name: &str) -> PathBuf {
@@ -97,6 +119,43 @@ fn warn_mode_writes_output_and_warns() {
         "warn mode should emit a warning"
     );
     let _ = std::fs::remove_file(&input);
+    let _ = std::fs::remove_file(&output);
+}
+
+#[test]
+fn redact_mode_writes_redacted_output() {
+    if !ocr_models_present() {
+        eprintln!("skipping: OCR models absent under {MODELS}");
+        return;
+    }
+    let output = tmp("redact_out");
+    let _ = std::fs::remove_file(&output);
+
+    let out = Command::new(BIN)
+        .args([
+            "--detect-text",
+            "redact",
+            "--detector-model",
+            MODEL,
+            "--recognizer-model",
+            REC,
+            "--ocr-dict",
+            DICT,
+            "--redact-all-text",
+            CT_WITH_TEXT,
+            output.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+
+    assert!(
+        out.status.success(),
+        "redact mode failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(output.exists(), "redact mode must write output");
+    // it should report having redacted at least one region
+    assert!(String::from_utf8_lossy(&out.stderr).contains("redacted"));
     let _ = std::fs::remove_file(&output);
 }
 

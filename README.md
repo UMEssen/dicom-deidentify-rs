@@ -77,10 +77,10 @@ Tag-based de-identification does **not** touch pixel data, so PHI burned into th
 optional [`phi-text-detector`](crates/phi-text-detector) workspace crate flags such images
 using a PaddleOCR DB **text detector** (detection only, no OCR) run via ONNX Runtime.
 
-The model is not committed; fetch it once (verifies a SHA-256):
+The models are not committed; fetch them once (verifies SHA-256):
 
 ```bash
-bash scripts/fetch-model.sh   # downloads crates/phi-text-detector/models/ppocr_det.onnx
+bash scripts/fetch-model.sh   # downloads the detector + recognizer ONNX models
 ```
 
 ### As a screening step in de-identification
@@ -100,6 +100,33 @@ dicom-deidentify --detect-text skip  --detector-model path/to/ppocr_det.onnx in.
 
 `--detect-text off` (the default) disables detection entirely; the feature is opt-in so
 the core library never pulls in ONNX Runtime.
+
+### Redacting burned-in PHI
+
+`--detect-text redact` goes further: it **reads** each detected text region with an OCR
+recognizer, classifies it with a local sensitivity filter, and blacks out (in the pixel
+data) the regions whose text is sensitive — names, MRNs, accession numbers, dates, SSNs,
+phone numbers, etc. Everything runs offline; the recognized text never leaves the machine.
+
+```bash
+dicom-deidentify --detect-text redact \
+  --detector-model   path/to/ppocr_det.onnx \
+  --recognizer-model path/to/ppocr_rec.onnx \
+  --ocr-dict         path/to/ppocr_keys_v1.txt \
+  in.dcm out.dcm
+
+# black out *every* detected text region regardless of content (max recall)
+dicom-deidentify --detect-text redact --redact-all-text ... in.dcm out.dcm
+```
+
+Redaction supports uncompressed transfer syntaxes (it rewrites the raw pixel data and
+lets dicom-rs re-encode in the file's byte order); compressed pixel data is rejected
+(fail-closed). The same capability is available programmatically via
+`phi_text_detector::RedactionPipeline`.
+
+> Note: OCR + a rules-based filter is a screening aid, not a guarantee. Recognition of
+> low-resolution or stylized burned-in text is imperfect; use `--redact-all-text` when you
+> want to remove all detected text rather than only what the filter recognizes as PHI.
 
 ### Standalone screening tool
 

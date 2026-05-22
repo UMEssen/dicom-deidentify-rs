@@ -15,6 +15,7 @@ cli = ["dep:clap"]
 # image-based detector is available.
 dicom = [
     "dep:dicom-object",
+    "dep:dicom-core",
     "dep:dicom-pixeldata",
     "dep:dicom-dictionary-std",
     "dicom-pixeldata/image",
@@ -32,8 +33,10 @@ ort = "=2.0.0-rc.12"
 tracing = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+regex = "1"
 clap = { version = "4", features = ["derive"], optional = true }
 dicom-object = { version = "0.9", optional = true }
+dicom-core = { version = "0.9", optional = true }
 dicom-pixeldata = { version = "0.9", optional = true }
 dicom-dictionary-std = { version = "0.9", optional = true }
 
