@@ -49,6 +49,30 @@ struct Cli {
     /// Default replacement value used for removed string attributes.
     #[arg(long, default_value = "removed")]
     dummy: String,
+
+    /// Burned-in text / PHI screening of the pixel data. Tag-based de-identification does
+    /// not touch pixels, so `warn` flags images that may still carry PHI and `skip`
+    /// suppresses their output entirely.
+    #[cfg(feature = "text-detection")]
+    #[arg(long, value_enum, default_value_t = DetectTextMode::Off)]
+    detect_text: DetectTextMode,
+
+    /// Path to the PaddleOCR DB detector ONNX model (used when --detect-text is set).
+    #[cfg(feature = "text-detection")]
+    #[arg(long, default_value = "models/ppocr_det.onnx")]
+    detector_model: std::path::PathBuf,
+}
+
+/// What to do when burned-in text is detected in the pixel data.
+#[cfg(feature = "text-detection")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+enum DetectTextMode {
+    /// Do not run text detection.
+    Off,
+    /// Detect and warn on stderr, but still write the de-identified output.
+    Warn,
+    /// Detect and, if text is found, write no output for that image (exit code 3).
+    Skip,
 }
 
 /// The selectable profile options (the basic profile is always applied as the baseline).
@@ -110,6 +134,16 @@ fn run() -> Result<(), Box<dyn Error>> {
         open_file(&cli.input)?
     };
 
+    // --- optional burned-in text screening (on the original pixels) ---
+    // Run before de-identification so screening can read BurnedInAnnotation, and because
+    // de-identification never alters pixel data anyway.
+    #[cfg(feature = "text-detection")]
+    let text_flag: Option<(bool, String)> = if cli.detect_text != DetectTextMode::Off {
+        Some(screen_pixels(&obj, &cli.detector_model)?)
+    } else {
+        None
+    };
+
     // --- configure ---
     let mut options = vec![ProfileOption::Basic];
     options.extend(cli.retain.iter().map(|r| r.to_profile()));
@@ -128,6 +162,32 @@ fn run() -> Result<(), Box<dyn Error>> {
     // --- de-identify (dataset + file-meta) ---
     deid.deidentify_file(&mut obj)?;
 
+    // --- apply the text-detection policy ---
+    #[cfg(feature = "text-detection")]
+    if let Some((flagged, summary)) = &text_flag {
+        if *flagged {
+            let label = if cli.input == "-" {
+                "<stdin>"
+            } else {
+                &cli.input
+            };
+            match cli.detect_text {
+                DetectTextMode::Warn => {
+                    eprintln!(
+                        "dicom-deidentify: WARNING: possible burned-in text in {label} [{summary}] — output still written"
+                    );
+                }
+                DetectTextMode::Skip => {
+                    eprintln!(
+                        "dicom-deidentify: SKIPPED {label}: possible burned-in text [{summary}] — no output written"
+                    );
+                    std::process::exit(3);
+                }
+                DetectTextMode::Off => {}
+            }
+        }
+    }
+
     // --- write ---
     let out = if cli.in_place {
         cli.input.as_str()
@@ -143,6 +203,35 @@ fn run() -> Result<(), Box<dyn Error>> {
         obj.write_to_file(out)?;
     }
     Ok(())
+}
+
+/// Screen the rendered pixels for burned-in text. Returns `(flagged, summary)` where
+/// `flagged` is true when the screening decision is anything other than `Safe`.
+#[cfg(feature = "text-detection")]
+fn screen_pixels(
+    obj: &dicom_object::FileDicomObject<dicom_object::InMemDicomObject>,
+    model: &std::path::Path,
+) -> Result<(bool, String), Box<dyn Error>> {
+    use phi_text_detector::{
+        decide, dicom_render, DetectorConfig, OnnxTextDetector, PhiScreeningDecision,
+        ScreeningConfig, TextDetector,
+    };
+    // phi-text-detector reports errors as anyhow::Error (not std::error::Error); funnel
+    // them through their Display string so we needn't depend on anyhow here.
+    let detector = OnnxTextDetector::new(DetectorConfig {
+        model_path: model.to_path_buf(),
+        ..Default::default()
+    })
+    .map_err(|e| -> Box<dyn Error> { e.to_string().into() })?;
+    let meta = dicom_render::metadata_flags(obj);
+    let image = dicom_render::render_first_frame(obj)
+        .map_err(|e| -> Box<dyn Error> { e.to_string().into() })?;
+    let detection = detector
+        .detect(&image)
+        .map_err(|e| -> Box<dyn Error> { e.to_string().into() })?;
+    let decision = decide(&ScreeningConfig::default(), &meta, Some(&detection));
+    let summary = format!("{:?}, {} box(es)", decision, detection.boxes.len());
+    Ok((decision != PhiScreeningDecision::Safe, summary))
 }
 
 /// Parse a tag from a DICOM keyword (`PatientName`) or a hex form: `(gggg,eeee)`,

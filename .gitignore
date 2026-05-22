@@ -6,3 +6,6 @@
 
 # macOS
 .DS_Store
+
+# ONNX model artifacts (fetch via scripts/fetch-model.sh)
+crates/phi-text-detector/models/*.onnx

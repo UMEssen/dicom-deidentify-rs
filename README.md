@@ -70,6 +70,51 @@ for f in *.dcm; do dicom-deidentify --in-place "$f"; done
 `patient-chars`, `long-full-dates`, `long-modif-dates`, `clean-desc`,
 `clean-struct-cont`, `clean-graph`.
 
+## Burned-in text / PHI detection
+
+Tag-based de-identification does **not** touch pixel data, so PHI burned into the image
+(patient name overlays, ultrasound banners, secondary-capture screenshots) survives. The
+optional [`phi-text-detector`](crates/phi-text-detector) workspace crate flags such images
+using a PaddleOCR DB **text detector** (detection only, no OCR) run via ONNX Runtime.
+
+The model is not committed; fetch it once (verifies a SHA-256):
+
+```bash
+bash scripts/fetch-model.sh   # downloads crates/phi-text-detector/models/ppocr_det.onnx
+```
+
+### As a screening step in de-identification
+
+Build the de-id CLI with the `text-detection` feature, then choose what happens when an
+image looks like it carries burned-in text:
+
+```bash
+cargo build --release --features text-detection
+
+# warn but still write the de-identified file
+dicom-deidentify --detect-text warn  --detector-model path/to/ppocr_det.onnx in.dcm out.dcm
+
+# skip (write no output) for flagged images; exit code 3 signals a skip
+dicom-deidentify --detect-text skip  --detector-model path/to/ppocr_det.onnx in.dcm out.dcm
+```
+
+`--detect-text off` (the default) disables detection entirely; the feature is opt-in so
+the core library never pulls in ONNX Runtime.
+
+### Standalone screening tool
+
+`phi-screen` screens images or DICOM files directly and emits JSON (`safe` / `review` /
+`unsafe`, with text boxes):
+
+```bash
+phi-screen --model ppocr_det.onnx scan.dcm
+phi-screen --model ppocr_det.onnx ./dicom-dir --jsonl results.jsonl   # batch
+```
+
+The decision combines detected text with metadata (`BurnedInAnnotation`, modality,
+secondary-capture SOP class) and is **fail-closed**: when rendering or inference fails, or
+metadata is ambiguous, the image is flagged for `review` rather than passed as safe.
+
 ## Library usage
 
 ```rust

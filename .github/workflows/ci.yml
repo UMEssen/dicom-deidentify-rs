@@ -19,11 +19,22 @@ jobs:
           components: rustfmt, clippy
       - name: Cache cargo registry and target
         uses: Swatinem/rust-cache@v2
+
+      - name: Fetch text-detection model
+        run: bash scripts/fetch-model.sh
+
       - name: Check formatting
         run: cargo fmt --all -- --check
-      - name: Clippy
-        run: cargo clippy --all-targets -- -D warnings
-      - name: Build
-        run: cargo build --verbose
-      - name: Test
-        run: cargo test --verbose
+
+      - name: Clippy (workspace)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Clippy (de-id with text-detection)
+        run: cargo clippy -p dicom-deidentify --all-targets --features text-detection -- -D warnings
+
+      - name: Build (workspace)
+        run: cargo build --workspace --verbose
+
+      - name: Test (workspace)
+        run: cargo test --workspace --verbose
+      - name: Test (text-detection integration)
+        run: cargo test -p dicom-deidentify --features text-detection --verbose

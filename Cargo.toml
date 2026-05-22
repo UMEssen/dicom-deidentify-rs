@@ -7,10 +7,16 @@ description = "Configurable DICOM de-identification per DICOM PS3.15 / Supplemen
 license = "MIT"
 repository = "https://github.com/UMEssen/dicom-deidentify-rs"
 
+[workspace]
+members = ["crates/phi-text-detector"]
+resolver = "2"
+
 [features]
 default = ["cli"]
 # The `dicom-deidentify` command-line tool. Disable to use the crate as a pure library.
 cli = ["dep:clap"]
+# Optional burned-in text / PHI screening in the CLI (pulls in the ONNX detector).
+text-detection = ["cli", "dep:phi-text-detector"]
 
 [[bin]]
 name = "dicom-deidentify"
@@ -26,6 +32,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 sha2 = "0.10"
 thiserror = "2"
 clap = { version = "4", features = ["derive"], optional = true }
+phi-text-detector = { path = "crates/phi-text-detector", version = "0.1", optional = true }
 
 [dev-dependencies]
 dicom-dictionary-std = "0.9"
