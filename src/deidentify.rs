@@ -457,11 +457,9 @@ fn shift_temporal(
         }
         VR::DT => {
             // Shift the date component, preserve the time-of-day / offset remainder.
-            if raw.len() >= 8 {
-                if let Some(d) = parse_da(&raw[..8]) {
-                    let shifted = format_da(dsf(d));
-                    obj.put_str(tag, vr, format!("{}{}", shifted, &raw[8..]));
-                }
+            if let Some(d) = raw.get(..8).and_then(parse_da) {
+                let shifted = format_da(dsf(d));
+                obj.put_str(tag, vr, format!("{}{}", shifted, &raw[8..]));
             }
         }
         _ => {}
